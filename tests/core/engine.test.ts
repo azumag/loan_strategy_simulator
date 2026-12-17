@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { simulate } from '../../src/core/engine'
+import { simulate, inflationRateAt, inflationFactorAt } from '../../src/core/engine'
 import { Scenario } from '../../src/types'
 
 // design.md セクション9 のサンプルデータ（一部簡略化）
@@ -214,5 +214,55 @@ describe('simulate', () => {
     const livingCost40 = result.rows[0].livingCostAnnual
     const livingCost60 = result.rows[20].livingCostAnnual
     expect(livingCost60).toBeGreaterThan(livingCost40)
+  })
+
+  it('インフレスケジュール: rateAt が fromAge に応じた率を返す', () => {
+    const sc = {
+      ...SAMPLE_SCENARIO.scenario,
+      inflationRate: 0.01,
+      inflationSchedule: [
+        { fromAge: 45, rate: 0.03 },
+        { fromAge: 55, rate: 0.005 },
+      ],
+    }
+    expect(inflationRateAt(sc, 40)).toBeCloseTo(0.01)
+    expect(inflationRateAt(sc, 44)).toBeCloseTo(0.01)
+    expect(inflationRateAt(sc, 45)).toBeCloseTo(0.03)
+    expect(inflationRateAt(sc, 54)).toBeCloseTo(0.03)
+    expect(inflationRateAt(sc, 55)).toBeCloseTo(0.005)
+  })
+
+  it('インフレスケジュール: factorAt は期間別の率を複利で乗じる', () => {
+    const sc = {
+      ...SAMPLE_SCENARIO.scenario,
+      inflationRate: 0.01,
+      inflationSchedule: [{ fromAge: 45, rate: 0.03 }],
+    }
+    // startAge=40 → 41..44 は 1%（4年）、45..50 は 3%（6年）なので 1.01^4 * 1.03^6
+    const expected = Math.pow(1.01, 4) * Math.pow(1.03, 6)
+    expect(inflationFactorAt(sc, 50)).toBeCloseTo(expected, 10)
+    // スケジュールなしなら従来通り 1.01^10
+    const flat = { ...SAMPLE_SCENARIO.scenario, inflationRate: 0.01 }
+    expect(inflationFactorAt(flat, 50)).toBeCloseTo(Math.pow(1.01, 10), 10)
+  })
+
+  it('インフレスケジュール: 高インフレ期間を置くと生活費がフラットより増える', () => {
+    const flatScenario: Scenario = {
+      ...SAMPLE_SCENARIO,
+      scenario: { ...SAMPLE_SCENARIO.scenario, inflationRate: 0.01 },
+    }
+    const scheduledScenario: Scenario = {
+      ...SAMPLE_SCENARIO,
+      scenario: {
+        ...SAMPLE_SCENARIO.scenario,
+        inflationRate: 0.01,
+        inflationSchedule: [{ fromAge: 45, rate: 0.04 }],
+      },
+    }
+    const flat = simulate(flatScenario)
+    const scheduled = simulate(scheduledScenario)
+    // startAge 直後は同じだが、45歳以降はスケジュール側が高い
+    expect(scheduled.rows[0].livingCostAnnual).toBeCloseTo(flat.rows[0].livingCostAnnual, 0)
+    expect(scheduled.rows[20].livingCostAnnual).toBeGreaterThan(flat.rows[20].livingCostAnnual)
   })
 })

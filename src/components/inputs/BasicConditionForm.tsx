@@ -5,7 +5,7 @@ export function BasicConditionForm() {
   const { scenario, dispatch } = useScenario()
   const sc = scenario.scenario
 
-  const update = (key: keyof typeof sc, value: string | number) =>
+  const update = (key: keyof typeof sc, value: unknown) =>
     dispatch({ type: 'UPDATE_SCENARIO', payload: { [key]: value } })
 
   return (
@@ -75,6 +75,47 @@ export function BasicConditionForm() {
           min={0} max={2} step={0.1} unit="%"
           note="年金改定率 = インフレ率 − この値。年金の実質価値が毎年この分だけ目減りします。"
         />
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-sm font-semibold text-gray-700">インフレ率スケジュール（期間別変動）</h3>
+          <button
+            onClick={() => update('inflationSchedule', [...(sc.inflationSchedule ?? []), { fromAge: sc.startAge + 10, rate: sc.inflationRate }])}
+            className="text-xs text-blue-600 hover:underline"
+          >
+            + 追加
+          </button>
+        </div>
+        {(sc.inflationSchedule ?? []).length === 0 && (
+          <p className="text-xs text-gray-500">未設定の場合は全年齢で上のインフレ率が適用されます。期間を分けて変動させたい場合に追加してください。</p>
+        )}
+        <div className="space-y-3">
+          {(sc.inflationSchedule ?? []).map((entry, i) => (
+            <div key={i} className="flex items-end gap-4 bg-gray-50 rounded-lg p-3">
+              <SliderInput
+                label="開始年齢"
+                value={entry.fromAge}
+                onChange={(v) => update('inflationSchedule', (sc.inflationSchedule ?? []).map((e2, j) => j === i ? { ...e2, fromAge: v } : e2))}
+                min={sc.startAge} max={sc.endAge} step={1} unit="歳〜"
+                className="flex-1"
+              />
+              <SliderInput
+                label="インフレ率"
+                value={parseFloat((entry.rate * 100).toFixed(1))}
+                onChange={(v) => update('inflationSchedule', (sc.inflationSchedule ?? []).map((e2, j) => j === i ? { ...e2, rate: v / 100 } : e2))}
+                min={0} max={5} step={0.1} unit="%"
+                className="flex-1"
+              />
+              <button
+                onClick={() => update('inflationSchedule', (sc.inflationSchedule ?? []).filter((_, j) => j !== i))}
+                className="text-red-500 text-xs hover:underline mb-1 shrink-0"
+              >
+                削除
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
