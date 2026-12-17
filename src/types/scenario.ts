@@ -19,6 +19,8 @@ export interface ScenarioConfig {
   minimumCashBuffer: number
   investmentReturnRate: number
   inflationRate: number
+  /** インフレ率の期間別スケジュール。fromAge 以降はその率が適用される。未指定なら inflationRate が全年齢で適用 */
+  inflationSchedule?: { fromAge: number; rate: number }[]
   macroEconomicSlideRate: number
   incomeInflationRate: number
   comparePrepayment: boolean

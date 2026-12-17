@@ -63,6 +63,29 @@ function calcHomeOfficeDeduction(params: {
   return { total, breakdown: { housing: housingDeduction, interest: interestDeduction, depreciation: annualDepreciation, utility: utilityDeduction } }
 }
 
+
+/** 指定年齢に適用されるインフレ率。inflationSchedule があれば fromAge <= age の最後のエントリ、なければ基準の inflationRate */
+export function inflationRateAt(sc: Scenario['scenario'], age: number): number {
+  const schedule = sc.inflationSchedule
+  if (!schedule || schedule.length === 0) return sc.inflationRate
+  const sorted = [...schedule].sort((a, b) => a.fromAge - b.fromAge)
+  let rate = sc.inflationRate
+  for (const entry of sorted) {
+    if (entry.fromAge <= age) rate = entry.rate
+    else break
+  }
+  return rate
+}
+
+/** startAge から age までのインフレ累積係数。年ごとの適用率を複利で乗じる */
+export function inflationFactorAt(sc: Scenario['scenario'], age: number): number {
+  let factor = 1
+  for (let y = sc.startAge + 1; y <= age; y++) {
+    factor *= 1 + inflationRateAt(sc, y)
+  }
+  return factor
+}
+
 export function simulate(scenario: Scenario, disablePrepayment: boolean = false): SimulationResult {
   const { scenario: sc, loan, careerStages, spouseCareerStages, tax, housing, living, assets, events, strategy, mutualAid, homeOfficeExpense } = scenario
 
@@ -209,7 +232,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
         const effectiveSmallBiz = Math.min(stage.smallBusinessMutualAnnual ?? 0, SMALL_BUSINESS_MUTUAL_ANNUAL_MAX)
 
         // 家事按分経費
-        const inflationFactorForHO = Math.pow(1 + sc.inflationRate, age - sc.startAge)
+        const inflationFactorForHO = inflationFactorAt(sc, age)
         const loanInterestForHO = loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears
           ? calcLoanYear(loan, loanYear, loanBalance).interestPaid
           : 0
@@ -263,7 +286,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
         const effectiveSmallBiz = Math.min(stage.smallBusinessMutualAnnual ?? 0, SMALL_BUSINESS_MUTUAL_ANNUAL_MAX)
 
         // 家事按分経費
-        const inflationFactorForHO_mc = Math.pow(1 + sc.inflationRate, age - sc.startAge)
+        const inflationFactorForHO_mc = inflationFactorAt(sc, age)
         const loanInterestForHO_mc = loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears
           ? calcLoanYear(loan, loanYear, loanBalance).interestPaid
           : 0
@@ -330,7 +353,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
         // 年金のインフレ連動（マクロ経済スライド調整付き）
         // 年金改定率 = インフレ率 - マクロ経済スライド調整率（ただし名目下限0%）
         const macroSlide = sc.macroEconomicSlideRate ?? 0.009
-        const pensionAdjustRate = Math.max(0, sc.inflationRate - macroSlide)
+        const pensionAdjustRate = Math.max(0, inflationRateAt(sc, age) - macroSlide)
         const pensionFactor = Math.pow(1 + pensionAdjustRate, age - sc.startAge)
         const adjustedStage = {
           ...stage,
@@ -399,7 +422,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     const housingTaxAnnual = housingCostAnnual
 
     // 6. 生活費（インフレ調整）
-    const inflationFactor = Math.pow(1 + sc.inflationRate, age - sc.startAge)
+    const inflationFactor = inflationFactorAt(sc, age)
     const isRetired = workStyle === 'retired'
     const monthlyLiving = isRetired ? living.monthlyRetirementCost : living.monthlyBaseCost
     const monthlyUtility = living.monthlyUtilityCost ?? 0
