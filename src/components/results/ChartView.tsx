@@ -46,7 +46,7 @@ const withAlpha = (color: string, a: number) => {
 
 export function ChartView() {
   const { result } = useScenario()
-  const { rows } = result
+  const { rows, summary } = result
   const { variant, mode } = useTheme()
 
   const t = useCssTokens(
@@ -77,6 +77,34 @@ export function ChartView() {
       },
     },
   }), [t])
+
+  // 売却年を示す縦線プラグイン（chart.js annotation プラグインは使わず軽量なinline実装）
+  const saleAge = summary.saleAge
+  const saleLinePlugin = useMemo(() => ({
+    id: 'saleLine',
+    afterDatasetsDraw(chart: { scales: Record<string, { getPixelForValue: (v: number) => number }>; chartArea: { top: number; bottom: number }; ctx: CanvasRenderingContext2D }) {
+      if (saleAge === null) return
+      const idx = rows.findIndex((r) => r.age === saleAge)
+      if (idx < 0) return
+      const x = chart.scales.x.getPixelForValue(idx)
+      const { top, bottom } = chart.chartArea
+      const ctx = chart.ctx
+      ctx.save()
+      ctx.strokeStyle = t['--danger'] || '#dc2626'
+      ctx.setLineDash([5, 4])
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(x, top)
+      ctx.lineTo(x, bottom)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = t['--danger'] || '#dc2626'
+      ctx.font = '10px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('売却', x, top + 10)
+      ctx.restore()
+    },
+  }), [saleAge, rows, t])
 
   const balanceData = useMemo(() => ({
     labels,
@@ -156,7 +184,7 @@ export function ChartView() {
           <span className="text-xs t-fg3 ml-2">年齢ごとのキャッシュ / 投資 / 借入残高（万円）</span>
         </div>
         <div style={{ height: 340 }}>
-          <Line data={balanceData} options={chartOptions} />
+          <Line data={balanceData} options={chartOptions} plugins={[saleLinePlugin]} />
         </div>
       </div>
       <CashflowChart data={cashflowData} options={chartOptions} />

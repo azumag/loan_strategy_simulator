@@ -12,6 +12,7 @@ import { HousingCostForm } from './components/inputs/HousingCostForm'
 import { LivingCostForm } from './components/inputs/LivingCostForm'
 import { HomeOfficeExpenseForm } from './components/inputs/HomeOfficeExpenseForm'
 import { AssetForm } from './components/inputs/AssetForm'
+import { HousingExitForm } from './components/inputs/HousingExitForm'
 import { EventEditor } from './components/inputs/EventEditor'
 import { PrepaymentStrategyEditor } from './components/inputs/PrepaymentStrategyEditor'
 import { SummaryCard } from './components/results/SummaryCard'
@@ -72,6 +73,7 @@ function AppContent() {
           {step === 'housing' && <HousingCostForm />}
           {step === 'living' && <LivingCostForm />}
           {step === 'home_office' && <HomeOfficeExpenseForm />}
+          {step === 'housing_exit' && <HousingExitForm />}
           {step === 'assets' && <AssetForm />}
           {step === 'events' && <EventEditor />}
           {step === 'prepayment' && <PrepaymentStrategyEditor />}

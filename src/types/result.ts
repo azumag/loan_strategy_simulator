@@ -12,6 +12,20 @@ export interface Summary {
   minimumCashBalance: number
   firstShortageAge: number | null
   retirementFeasibility: RetirementFeasibility
+  /** 売却年齢（出口戦略が有効な場合） */
+  saleAge: number | null
+  /** 売却時点のローン残債 */
+  loanBalanceAtSale: number | null
+  /** 売却・解体関連費用の合計 */
+  totalHousingExitCosts: number
+  /** 売却の純手取り（負なら持ち出し） */
+  netHousingExitProceeds: number
+  /** オーバーローン時の持ち出し額 */
+  housingExitShortfall: number
+  /** 売却直後の現金残高 */
+  cashImmediatelyAfterSale: number | null
+  /** 売却後に初めて資金ショートする年齢 */
+  firstShortageAgeAfterSale: number | null
 }
 
 export interface AnnualRow {
@@ -68,6 +82,19 @@ export interface AnnualRow {
   endingLiquidAssets: number
   endingAssets: number
   loanBalance: number
+  /** 売却年の名目売却価格（売却年以外は0） */
+  housingExitGrossSalePrice: number
+  /** 売却年の売却関連費用合計 */
+  housingExitCosts: number
+  /** 売却年のローン一括返済額 */
+  housingExitLoanPayoff: number
+  /** 売却年の純手取り（負なら持ち出し） */
+  housingExitNetProceeds: number
+  /** オーバーローン持ち出し額 */
+  housingExitShortfall: number
+  /** 売却後住居費（年額） */
+  postSaleHousingCostAnnual: number
+  homeOwnershipStatus: 'owned' | 'sold'
   homeOfficeExpenseTotal: number  // 家事按分経費合計（光熱費按分+ローン利息按分）
   homeOfficeExpenseBreakdown?: { housing: number; interest: number; depreciation: number; utility: number }
   deductionBreakdown?: {

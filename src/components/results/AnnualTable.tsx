@@ -49,7 +49,7 @@ function DetailPanel({ row }: { row: AnnualRow }) {
   // 入るお金
   const totalIncome = row.grossIncome + row.spouseNetIncome + row.retirementDrawdown + row.dividendIncome + specialIncome + row.mutualAidPayoutNet
   // 出ていくお金（税・ローン・住宅費・生活費・特別支出）
-  const totalOutgoing = row.businessExpenses + totalTax + row.loanRepaymentAnnual + row.housingTaxAnnual + row.livingCostAnnual + specialExpense
+  const totalOutgoing = row.businessExpenses + totalTax + row.loanRepaymentAnnual + row.housingTaxAnnual + row.livingCostAnnual + row.postSaleHousingCostAnnual + specialExpense
   // 貯めるお金（共済掛金 + 投資積立）
   const totalSavings = totalMutual + row.investmentContribution
   // 最終合計
@@ -463,6 +463,37 @@ function DetailPanel({ row }: { row: AnnualRow }) {
                     <td className="py-0.5 text-right text-xs text-red-400">{negM(row.housingCostBreakdown.other)} 万円/月</td>
                   </tr>
                 )}
+              </>
+            )}
+            {row.postSaleHousingCostAnnual > 0 && (
+              <tr className="border-b border-gray-100">
+                <td className="py-1 pl-3 text-gray-500">売却後住居費</td>
+                <td className="py-1 text-right text-red-500">{negM(row.postSaleHousingCostAnnual)} 万円/月</td>
+              </tr>
+            )}
+            {(row.housingExitGrossSalePrice > 0 || row.housingExitLoanPayoff > 0) && (
+              <>
+                <tr className="bg-blue-50">
+                  <td className="py-1 pl-3 font-semibold text-blue-800" colSpan={2}>住宅売却（年額）</td>
+                </tr>
+                <tr className="border-b border-gray-50">
+                  <td className="py-0.5 pl-9 text-xs text-gray-400">売却価格</td>
+                  <td className="py-0.5 text-right text-xs text-green-600">+{fmt(row.housingExitGrossSalePrice)} 万円</td>
+                </tr>
+                <tr className="border-b border-gray-50">
+                  <td className="py-0.5 pl-9 text-xs text-gray-400">売却関連費用</td>
+                  <td className="py-0.5 text-right text-xs text-red-400">−{fmt(row.housingExitCosts)} 万円</td>
+                </tr>
+                <tr className="border-b border-gray-50">
+                  <td className="py-0.5 pl-9 text-xs text-gray-400">ローン一括返済</td>
+                  <td className="py-0.5 text-right text-xs text-red-400">−{fmt(row.housingExitLoanPayoff)} 万円</td>
+                </tr>
+                <tr className="border-b border-gray-100">
+                  <td className="py-0.5 pl-9 text-xs font-semibold text-gray-500">{row.housingExitNetProceeds >= 0 ? '純手取り' : '持ち出し'}</td>
+                  <td className={`py-0.5 text-right text-xs font-semibold ${row.housingExitNetProceeds >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    {row.housingExitNetProceeds >= 0 ? '+' : '−'}{fmt(Math.abs(row.housingExitNetProceeds))} 万円
+                  </td>
+                </tr>
               </>
             )}
             <tr className={`border-b border-gray-100 ${row.livingCostBreakdown ? 'cursor-pointer select-none hover:bg-red-50/30' : ''}`} onClick={() => row.livingCostBreakdown && toggle('living')}>

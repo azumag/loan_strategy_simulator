@@ -12,6 +12,7 @@ export type StepId =
   | 'housing'
   | 'living'
   | 'home_office'
+  | 'housing_exit'
   | 'assets'
   | 'events'
   | 'prepayment'
@@ -25,6 +26,7 @@ export const STEPS: { id: StepId; label: string; shortLabel: string; icon: Lucid
   { id: 'housing',    label: '住宅費',         shortLabel: '住宅',     icon: Home },
   { id: 'living',     label: '生活費',         shortLabel: '生活',     icon: ShoppingBasket },
   { id: 'home_office',label: '家事按分',       shortLabel: '按分',     icon: Building2 },
+  { id: 'housing_exit', label: '出口戦略',     shortLabel: '出口',     icon: Home },
   { id: 'assets',     label: '資産',           shortLabel: '資産',     icon: TrendingUp },
   { id: 'events',     label: 'イベント',       shortLabel: 'イベント', icon: Calendar },
   { id: 'prepayment', label: '繰上返済',       shortLabel: '繰上',     icon: FastForward },
