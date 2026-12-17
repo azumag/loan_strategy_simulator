@@ -2,6 +2,7 @@ import { LoanConfig } from './loan'
 import { CareerStage } from './career'
 import { TaxConfig } from './tax'
 import { AssetConfig, HousingConfig, LivingConfig, LifeEvent, PrepaymentStrategy } from './assets'
+import { HousingExitConfig } from './housing-exit'
 
 export type SmallBusinessMutualPayoutMethod = 'lump_sum' | 'annuity'
 
@@ -50,4 +51,5 @@ export interface Scenario {
   strategy: PrepaymentStrategy
   mutualAid: MutualAidConfig
   homeOfficeExpense: HomeOfficeExpenseConfig
+  housingExit: HousingExitConfig
 }

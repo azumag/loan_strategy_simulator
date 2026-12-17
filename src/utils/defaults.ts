@@ -1,4 +1,5 @@
 import { Scenario } from '../types'
+import { DEFAULT_HOUSING_EXIT } from '../types/housing-exit'
 
 export const DEFAULT_SCENARIO: Scenario = {
   scenario: {
@@ -104,4 +105,5 @@ export const DEFAULT_SCENARIO: Scenario = {
     buildingPrice: 0,
     buildingUsefulLife: 22,
   },
+  housingExit: DEFAULT_HOUSING_EXIT,
 }

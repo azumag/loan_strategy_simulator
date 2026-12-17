@@ -34,6 +34,15 @@ function migrateScenario(loaded: unknown): Scenario {
     },
     strategy: { ...DEFAULT_SCENARIO.strategy, ...(s.strategy ?? {}) },
     mutualAid: { ...DEFAULT_SCENARIO.mutualAid, ...(s.mutualAid ?? {}) },
+    housingExit: {
+      ...DEFAULT_SCENARIO.housingExit,
+      ...(s.housingExit ?? {}),
+      costs: (s.housingExit as any)?.costs ?? [],
+      postSaleHousing: {
+        ...DEFAULT_SCENARIO.housingExit.postSaleHousing,
+        ...((s.housingExit as any)?.postSaleHousing ?? {}),
+      },
+    },
     homeOfficeExpense: {
       ...DEFAULT_SCENARIO.homeOfficeExpense,
       ...(s.homeOfficeExpense ?? {}),
@@ -72,6 +81,7 @@ type ScenarioAction =
   | { type: 'UPDATE_STRATEGY'; payload: Partial<Scenario['strategy']> }
   | { type: 'UPDATE_MUTUAL_AID'; payload: Partial<Scenario['mutualAid']> }
   | { type: 'UPDATE_HOME_OFFICE_EXPENSE'; payload: Partial<Scenario['homeOfficeExpense']> }
+  | { type: 'UPDATE_HOUSING_EXIT'; payload: Partial<Scenario['housingExit']> }
   | { type: 'RESET' }
   | { type: 'LOAD'; payload: Scenario }
 
@@ -101,6 +111,8 @@ function scenarioReducer(state: Scenario, action: ScenarioAction): Scenario {
       return { ...state, mutualAid: { ...state.mutualAid, ...action.payload } }
     case 'UPDATE_HOME_OFFICE_EXPENSE':
       return { ...state, homeOfficeExpense: { ...state.homeOfficeExpense, ...action.payload } }
+    case 'UPDATE_HOUSING_EXIT':
+      return { ...state, housingExit: { ...state.housingExit, ...action.payload } }
     case 'RESET':
       return DEFAULT_SCENARIO
     case 'LOAD':

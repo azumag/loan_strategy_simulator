@@ -7,6 +7,7 @@ import {
 } from './tax-calc'
 import { resolveCareerStage } from './career-resolver'
 import { applyPrepayments, PrepaymentResult } from './prepayment'
+import { calculateHousingExit, calculatePostSaleHousingCost } from './housing-exit'
 
 /** 2024年現行制度の住宅ローン控除パラメータ */
 export const HOUSING_LOAN_SCHEMES: Record<HousingLoanScheme, { name: string; limit: number; rate: number; years: number }> = {
@@ -87,7 +88,7 @@ export function inflationFactorAt(sc: Scenario['scenario'], age: number): number
 }
 
 export function simulate(scenario: Scenario, disablePrepayment: boolean = false): SimulationResult {
-  const { scenario: sc, loan, careerStages, spouseCareerStages, tax, housing, living, assets, events, strategy, mutualAid, homeOfficeExpense } = scenario
+  const { scenario: sc, loan, careerStages, spouseCareerStages, tax, housing, living, assets, events, strategy, mutualAid, homeOfficeExpense, housingExit } = scenario
 
   const rows: AnnualRow[] = []
   let cash = assets.initialCash
@@ -126,6 +127,26 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     other: housing.otherHousingCostAnnual,
   }
 
+  // 住宅出口戦略（売却）の状態
+  const exitEnabled = !!housingExit?.enabled
+    && housingExit.saleAge >= sc.startAge
+    && housingExit.saleAge <= sc.endAge
+  let hasSoldHome = false
+  let saleSummary: {
+    loanBalanceAtSale: number
+    totalCosts: number
+    netProceeds: number
+    shortfall: number
+    cashAfterSale: number
+  } | null = null
+  const ZERO_HOUSING_BREAKDOWN = {
+    fixedAssetTax: 0,
+    cityPlanningTax: 0,
+    homeInsurance: 0,
+    maintenance: 0,
+    other: 0,
+  }
+
   for (let age = sc.startAge; age <= sc.endAge; age++) {
     // 頭金: ローン開始年に現金から差し引く
     if (age === loan.startAge && loan.downPayment > 0) {
@@ -133,6 +154,42 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     }
 
     const loanYear = age - loan.startAge + 1 // ローン開始からの年数
+
+    // ── 住宅売却（出口戦略）──
+    const isSaleYear = exitEnabled && age === housingExit.saleAge
+    const saleAtStartOfYear = isSaleYear && housingExit.timing === 'start_of_year'
+    const saleAtEndOfYear = isSaleYear && housingExit.timing === 'end_of_year'
+    // 年初売却または売却済みの年はローン返済・持ち家維持費・控除が発生しない
+    const soldBeforeOrAtStart = hasSoldHome || saleAtStartOfYear
+
+    // 年初売却: 年次処理開始時に期首残債を清算する
+    let exitGrossSalePrice = 0
+    let exitCosts = 0
+    let exitLoanPayoff = 0
+    let exitNetProceeds = 0
+    let exitShortfall = 0
+    if (saleAtStartOfYear) {
+      const exitCalc = calculateHousingExit({
+        grossSalePrice: housingExit.grossSalePrice,
+        costs: housingExit.costs,
+        loanBalance,
+      })
+      exitGrossSalePrice = housingExit.grossSalePrice
+      exitCosts = exitCalc.totalCosts
+      exitLoanPayoff = exitCalc.loanPayoff
+      exitNetProceeds = exitCalc.netProceeds
+      exitShortfall = exitCalc.shortfall
+      cash += exitCalc.netProceeds
+      saleSummary = {
+        loanBalanceAtSale: loanBalance,
+        totalCosts: exitCalc.totalCosts,
+        netProceeds: exitCalc.netProceeds,
+        shortfall: exitCalc.shortfall,
+        cashAfterSale: cash,
+      }
+      loanBalance = 0
+      hasSoldHome = true
+    }
 
     // 1. キャリアステージ解決
     const stage = resolveCareerStage(age, careerStages)
@@ -158,7 +215,11 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     // （事業使用部分の利息は経費化するため、控除対象から除外）
     const spaceRatio = homeOfficeExpense?.businessSpaceRatio ?? 0
     const residentialRatio = 1 - spaceRatio
-    const adjustedHousingDeduction = Math.floor(effectiveHousingDeduction * residentialRatio)
+    let adjustedHousingDeduction = Math.floor(effectiveHousingDeduction * residentialRatio)
+    // 売却年（年末売却は年末残債0で控除も0）および売却後は住宅ローン控除なし
+    if (soldBeforeOrAtStart || isSaleYear) {
+      adjustedHousingDeduction = 0
+    }
     const fireInsuranceDeduction = housing.homeInsuranceDeductible ? housing.homeInsuranceAnnual : 0
     const effectiveTax = {
       ...tax,
@@ -236,13 +297,15 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
         const loanInterestForHO = loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears
           ? calcLoanYear(loan, loanYear, loanBalance).interestPaid
           : 0
-        const { total: homeOfficeDeductionTotal, breakdown: homeOfficeDeductionBreakdown } = calcHomeOfficeDeduction({
-          hoe: homeOfficeExpense ?? { businessSpaceRatio: 0, utilityRatio: 0, buildingPrice: 0, buildingUsefulLife: 22 },
-          housing,
-          living,
-          loanInterestPaid: loanInterestForHO,
-          inflationFactor: inflationFactorForHO,
-        })
+        const { total: homeOfficeDeductionTotal, breakdown: homeOfficeDeductionBreakdown } = soldBeforeOrAtStart
+          ? { total: 0, breakdown: { housing: 0, interest: 0, depreciation: 0, utility: 0 } }
+          : calcHomeOfficeDeduction({
+              hoe: homeOfficeExpense ?? { businessSpaceRatio: 0, utilityRatio: 0, buildingPrice: 0, buildingUsefulLife: 22 },
+              housing,
+              living,
+              loanInterestPaid: loanInterestForHO,
+              inflationFactor: inflationFactorForHO,
+            })
 
         // 実効額でステージを上書きして税計算（家事按分分を経費に加算）
         const resolvedStage = {
@@ -290,13 +353,15 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
         const loanInterestForHO_mc = loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears
           ? calcLoanYear(loan, loanYear, loanBalance).interestPaid
           : 0
-        const { total: homeOfficeDeductionTotal, breakdown: homeOfficeDeductionBreakdown } = calcHomeOfficeDeduction({
-          hoe: homeOfficeExpense ?? { businessSpaceRatio: 0, utilityRatio: 0, buildingPrice: 0, buildingUsefulLife: 22 },
-          housing,
-          living,
-          loanInterestPaid: loanInterestForHO_mc,
-          inflationFactor: inflationFactorForHO_mc,
-        })
+        const { total: homeOfficeDeductionTotal, breakdown: homeOfficeDeductionBreakdown } = soldBeforeOrAtStart
+          ? { total: 0, breakdown: { housing: 0, interest: 0, depreciation: 0, utility: 0 } }
+          : calcHomeOfficeDeduction({
+              hoe: homeOfficeExpense ?? { businessSpaceRatio: 0, utilityRatio: 0, buildingPrice: 0, buildingUsefulLife: 22 },
+              housing,
+              living,
+              loanInterestPaid: loanInterestForHO_mc,
+              inflationFactor: inflationFactorForHO_mc,
+            })
 
         const resolvedStage = {
           ...stage,
@@ -411,15 +476,15 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     // 4. ローン返済額算出
     let loanRepaymentAnnual = 0
     let interestPaid = 0
-    if (loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears) {
+    if (!soldBeforeOrAtStart && loanBalance > 0 && loanYear >= 1 && loanYear <= loan.loanTermYears) {
       const loanYearResult = calcLoanYear(loan, loanYear, loanBalance)
       loanRepaymentAnnual = loanYearResult.annualPayment
       interestPaid = loanYearResult.interestPaid
       totalInterest += interestPaid
     }
 
-    // 5. 住宅費
-    const housingTaxAnnual = housingCostAnnual
+    // 5. 住宅費（売却済みまたは年初売却年は発生しない）
+    const housingTaxAnnual = soldBeforeOrAtStart ? 0 : housingCostAnnual
 
     // 6. 生活費（インフレ調整）
     const inflationFactor = inflationFactorAt(sc, age)
@@ -444,6 +509,17 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
       }
     }
 
+    // 7b. 売却後住居費（売却後は生活費とは別の住宅費として計上）
+    const postSaleHousingCostAnnual = exitEnabled
+      ? calculatePostSaleHousingCost({
+          age,
+          saleAge: housingExit.saleAge,
+          timing: housingExit.timing,
+          config: housingExit.postSaleHousing,
+          scenarioInflationRate: inflationRateAt(sc, age),
+        })
+      : 0
+
     // 8. 年間収支
     const totalTaxBurden = incomeTax + residentTax + businessTax + socialInsurance + pensionContribution
     const netCashflow =
@@ -454,6 +530,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
       loanRepaymentAnnual -
       housingTaxAnnual -
       livingCostAnnual -
+      postSaleHousingCostAnnual -
       smallBusinessMutual -
       bankruptcyMutual +
       specialCashflow +
@@ -589,6 +666,31 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
 
     totalRepayment += loanRepaymentAnnual + (disablePrepayment ? 0 : prepayResult.prepaymentAmount)
 
+    // 年末売却: 通常の年次処理後に年末残債を清算する
+    let finalLoanBalance = newLoanBalance
+    if (saleAtEndOfYear) {
+      const exitCalc = calculateHousingExit({
+        grossSalePrice: housingExit.grossSalePrice,
+        costs: housingExit.costs,
+        loanBalance: newLoanBalance,
+      })
+      exitGrossSalePrice = housingExit.grossSalePrice
+      exitCosts = exitCalc.totalCosts
+      exitLoanPayoff = exitCalc.loanPayoff
+      exitNetProceeds = exitCalc.netProceeds
+      exitShortfall = exitCalc.shortfall
+      cash += exitCalc.netProceeds
+      saleSummary = {
+        loanBalanceAtSale: newLoanBalance,
+        totalCosts: exitCalc.totalCosts,
+        netProceeds: exitCalc.netProceeds,
+        shortfall: exitCalc.shortfall,
+        cashAfterSale: cash,
+      }
+      finalLoanBalance = 0
+      hasSoldHome = true
+    }
+
     const endingAssets = cash + nisaBalance + liquidAssets
 
     rows.push({
@@ -611,7 +713,7 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
       mutualAidPayoutNet,
       loanRepaymentAnnual,
       housingTaxAnnual,
-      housingCostBreakdown,
+      housingCostBreakdown: soldBeforeOrAtStart ? ZERO_HOUSING_BREAKDOWN : housingCostBreakdown,
       livingCostAnnual,
       livingCostBreakdown,
       specialCashflow,
@@ -624,13 +726,20 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
       endingNisaBalance: nisaBalance,
       endingLiquidAssets: liquidAssets,
       endingAssets,
-      loanBalance: newLoanBalance,
+      loanBalance: finalLoanBalance,
+      housingExitGrossSalePrice: exitGrossSalePrice,
+      housingExitCosts: exitCosts,
+      housingExitLoanPayoff: exitLoanPayoff,
+      housingExitNetProceeds: exitNetProceeds,
+      housingExitShortfall: exitShortfall,
+      postSaleHousingCostAnnual,
+      homeOwnershipStatus: (hasSoldHome ? 'sold' : 'owned') as 'owned' | 'sold',
       homeOfficeExpenseTotal,
       homeOfficeExpenseBreakdown,
       deductionBreakdown,
     })
 
-    loanBalance = newLoanBalance
+    loanBalance = finalLoanBalance
   }
 
   // サマリー生成
@@ -660,6 +769,13 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
 
   const minimumCashBalance = Math.min(...rows.map((r) => r.endingCash))
 
+  // 売却後の資金ショート年齢（売却年以降で初めて現金がマイナスになる年）
+  let firstShortageAgeAfterSale: number | null = null
+  if (exitEnabled && saleSummary) {
+    const afterSaleShortage = rows.find((r) => r.age >= housingExit.saleAge && r.endingCash < 0)
+    firstShortageAgeAfterSale = afterSaleShortage ? afterSaleShortage.age : null
+  }
+
   const summary: Summary = {
     currentMonthlyPayment,
     totalRepayment,
@@ -670,6 +786,13 @@ export function simulate(scenario: Scenario, disablePrepayment: boolean = false)
     minimumCashBalance,
     firstShortageAge,
     retirementFeasibility,
+    saleAge: exitEnabled && saleSummary ? housingExit.saleAge : null,
+    loanBalanceAtSale: saleSummary ? saleSummary.loanBalanceAtSale : null,
+    totalHousingExitCosts: saleSummary ? saleSummary.totalCosts : 0,
+    netHousingExitProceeds: saleSummary ? saleSummary.netProceeds : 0,
+    housingExitShortfall: saleSummary ? saleSummary.shortfall : 0,
+    cashImmediatelyAfterSale: saleSummary ? saleSummary.cashAfterSale : null,
+    firstShortageAgeAfterSale,
   }
 
   return { summary, rows }
