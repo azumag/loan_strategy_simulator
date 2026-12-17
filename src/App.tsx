@@ -17,6 +17,7 @@ import { EventEditor } from './components/inputs/EventEditor'
 import { PrepaymentStrategyEditor } from './components/inputs/PrepaymentStrategyEditor'
 import { SummaryCard } from './components/results/SummaryCard'
 import { BreakevenCard } from './components/results/BreakevenCard'
+import { ReverseSolverCard } from './components/results/ReverseSolverCard'
 import { AnnualTable } from './components/results/AnnualTable'
 import { ChartView } from './components/results/ChartView'
 import { QuickAdjustPanel } from './components/results/QuickAdjustPanel'
@@ -81,6 +82,7 @@ function AppContent() {
             <div className="flex flex-col gap-5">
               <SummaryCard />
               <BreakevenCard />
+              <ReverseSolverCard />
               <ChartView />
               <AnnualTable />
             </div>
